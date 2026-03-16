@@ -1,0 +1,125 @@
+# ── CI/CD Pipeline for Omise CX Ticket Triage Agent ─────────────────────────
+#
+# Triggers: every push to main, and every pull request targeting main.
+#
+# What it does:
+#   1. [test]   Install dependencies, run import checks and a smoke test
+#   2. [build]  Build both Docker images (only on push to main, not on PRs)
+#   3. [deploy] (commented out) — enable when you have a real server
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Job 1: Test ─────────────────────────────────────────────────────────────
+  test:
+    name: Lint & Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Check out your code from GitHub
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2: Set up Python 3.12
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"          # cache pip packages between runs (faster CI)
+
+      # Step 3: Install all dependencies
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Step 4: Check all Python files can be imported without errors
+      - name: Import smoke test
+        env:
+          PYTHONUTF8: "1"
+          LLM_PROVIDER: "ollama"       # won't actually call Ollama in CI
+          OLLAMA_MODEL: "gemma3:1b"
+          OLLAMA_URL: "http://localhost:11434"
+          OPENAI_API_KEY: "sk-test"
+          API_BASE: "http://localhost:8001"
+        run: |
+          python -c "from db.database import Ticket, init_db; print('db OK')"
+          python -c "from docs.knowledge_base import KB_ARTICLES; print(f'KB OK: {len(KB_ARTICLES)} articles')"
+          python -c "from agent.state import CXAgentState; print('state OK')"
+          python -c "from backend.schemas import TriageRequest, TriageResponse; print('schemas OK')"
+
+      # Step 5: Verify the seed data structure
+      - name: Verify seed data
+        run: |
+          python -c "
+          from db.database import init_db
+          from db.seed import TICKETS_DATA
+          print(f'Ticket templates: {len(TICKETS_DATA)}')
+          assert len(TICKETS_DATA) == 40, f'Expected 40 tickets, got {len(TICKETS_DATA)}'
+          print('Seed data OK')
+          "
+
+  # ── Job 2: Build Docker Images ──────────────────────────────────────────────
+  # Only runs on push to main (not on pull requests — saves build minutes)
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: test                # only runs if test job passes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Log in to GitHub Container Registry (free, no Docker Hub account needed)
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}           # your GitHub username
+          password: ${{ secrets.GITHUB_TOKEN }}   # auto-provided by GitHub, no setup needed
+
+      # Build the backend image and push it
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.backend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/cx-backend:latest
+            ghcr.io/${{ github.repository_owner }}/cx-backend:${{ github.sha }}
+
+      # Build the frontend image and push it
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.frontend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/cx-frontend:latest
+            ghcr.io/${{ github.repository_owner }}/cx-frontend:${{ github.sha }}
+
+  # ── Job 3: Deploy (template — uncomment when you have a server) ─────────────
+  # deploy:
+  #   name: Deploy to Server
+  #   runs-on: ubuntu-latest
+  #   needs: build
+  #   if: github.ref == 'refs/heads/main'
+  #
+  #   steps:
+  #     - name: Deploy via SSH
+  #       uses: appleboy/ssh-action@v1
+  #       with:
+  #         host: ${{ secrets.SERVER_HOST }}
+  #         username: ${{ secrets.SERVER_USER }}
+  #         key: ${{ secrets.SERVER_SSH_KEY }}
+  #         script: |
+  #           cd /opt/omise-cx-agent
+  #           docker compose pull
+  #           docker compose up -d --remove-orphans

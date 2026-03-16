@@ -1,0 +1,53 @@
+version: "3.9"
+
+# ── Shared volume for the SQLite DB and ChromaDB ─────────────────────────────
+# Both containers mount the same volume so they share the same database files.
+volumes:
+  db_data:
+  chroma_data:
+
+# ── Services ──────────────────────────────────────────────────────────────────
+services:
+
+  # ── Backend: FastAPI triage API ────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: cx_backend
+    ports:
+      - "8001:8001"           # host:container
+    volumes:
+      - db_data:/app/db       # persist SQLite tickets.db between restarts
+      - chroma_data:/app/chroma_db  # persist ChromaDB embeddings
+    env_file:
+      - .env                  # loads LLM_PROVIDER, OPENAI_API_KEY, etc.
+    environment:
+      - PYTHONUTF8=1
+      - API_BASE=http://backend:8001   # internal Docker network address
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  # ── Frontend: Streamlit dashboard ──────────────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: cx_frontend
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      - PYTHONUTF8=1
+      # Tell the frontend to call the backend via Docker's internal network
+      - API_BASE=http://backend:8001
+    depends_on:
+      backend:
+        condition: service_healthy  # wait until backend passes health check
+    restart: unless-stopped

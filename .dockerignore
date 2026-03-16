@@ -1,0 +1,34 @@
+# Don't copy these into the Docker image
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local databases (container uses a named volume instead)
+db/tickets.db
+chroma_db/
+
+# Temp response files from testing
+*.json
+
+# Git history
+.git/
+.gitignore
+
+# CI/CD
+.github/
+
+# Local environment file (secrets must be passed via docker-compose env_file, not baked in)
+# .env   ← actually we DO want this for local docker compose; remove this line if you use secrets
+
+# IDE files
+.cursor/
+*.md

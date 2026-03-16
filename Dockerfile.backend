@@ -1,0 +1,33 @@
+# ── Stage 1: base image ──────────────────────────────────────────────────────
+FROM python:3.12-slim
+
+# Set working directory inside the container
+WORKDIR /app
+
+# Install system dependencies needed by some Python packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy only requirements first (Docker caches this layer separately).
+# If requirements.txt hasn't changed, Docker skips re-installing packages.
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy the rest of the source code
+COPY . .
+
+# Force UTF-8 everywhere (fixes Windows encoding issues on any OS)
+ENV PYTHONUTF8=1
+ENV PYTHONUNBUFFERED=1
+
+# Expose the port FastAPI will listen on
+EXPOSE 8001
+
+# Health check — Docker will call this every 30s to confirm the container is healthy
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+# Start the FastAPI backend
+CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8001"]
