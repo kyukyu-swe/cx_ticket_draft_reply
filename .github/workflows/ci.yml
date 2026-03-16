@@ -11,9 +11,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   # ── Job 1: Test ─────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ jobs:
     name: Build Docker Images
     runs-on: ubuntu-latest
     needs: test                # only runs if test job passes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
     steps:
       - name: Checkout code
@@ -110,7 +110,7 @@ jobs:
   #   name: Deploy to Server
   #   runs-on: ubuntu-latest
   #   needs: build
-  #   if: github.ref == 'refs/heads/main'
+  #   if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
   #
   #   steps:
   #     - name: Deploy via SSH
