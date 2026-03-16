@@ -71,6 +71,11 @@ jobs:
     needs: test                # only runs if test job passes
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
+    # Required so GITHUB_TOKEN can push to GHCR (fixes "denied: installation not allowed to Create organization package")
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -80,10 +85,10 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}           # your GitHub username
-          password: ${{ secrets.GITHUB_TOKEN }}   # auto-provided by GitHub, no setup needed
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Build the backend image and push it
+      # Build the backend image and push it (repo-scoped name avoids org-package permission issues)
       - name: Build and push backend image
         uses: docker/build-push-action@v5
         with:
@@ -91,8 +96,8 @@ jobs:
           file: Dockerfile.backend
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/cx-backend:latest
-            ghcr.io/${{ github.repository_owner }}/cx-backend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/cx-ticket-draft-reply-backend:latest
+            ghcr.io/${{ github.repository_owner }}/cx-ticket-draft-reply-backend:${{ github.sha }}
 
       # Build the frontend image and push it
       - name: Build and push frontend image
@@ -102,8 +107,8 @@ jobs:
           file: Dockerfile.frontend
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/cx-frontend:latest
-            ghcr.io/${{ github.repository_owner }}/cx-frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/cx-ticket-draft-reply-frontend:latest
+            ghcr.io/${{ github.repository_owner }}/cx-ticket-draft-reply-frontend:${{ github.sha }}
 
   # ── Job 3: Deploy (template — uncomment when you have a server) ─────────────
   # deploy:
